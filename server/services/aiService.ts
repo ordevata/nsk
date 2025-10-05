@@ -1,0 +1,299 @@
+export interface EventDiscoveryResult {
+  title: string;
+  description: string;
+  category: string;
+  location?: string;
+  date?: string;
+  source: string;
+  relevanceScore: number;
+}
+
+export interface ArticleGenerationResult {
+  title: string;
+  excerpt: string;
+  content: string;
+  category: string;
+  tags: string[];
+  seoMetaTitle: string;
+  seoMetaDescription: string;
+  readTime: number;
+  faq?: Array<{ question: string; answer: string }>;
+  schemaMarkup: any;
+}
+
+export class AIService {
+  private apiKey: string;
+  private baseUrl = 'https://openrouter.ai/api/v1';
+
+  constructor(apiKey: string) {
+    this.apiKey = apiKey || process.env.OPENROUTER_API_KEY || '';
+  }
+
+  private async fetchDevataInfo(): Promise<string> {
+    try {
+      const response = await fetch('https://devata.ru');
+      const html = await response.text();
+      
+      // Extract recent events info from the website
+      const eventMatches = html.match(/<h1[^>]*>([^<]+)<\/h1>|<a[^>]*href="https:\/\/devata\.ru\/[^"]*"[^>]*>([^<]+)<\/a>/gi);
+      const recentEvents = eventMatches?.slice(0, 5).join(', ').replace(/<[^>]+>/g, '') || '';
+      
+      return `Последние события Центра DEVATA: ${recentEvents}. Центр прикладной кинезиологии, помогающий восстановить физическое и психическое состояние через три опоры жизни - физическую, духовную и финансовую.`;
+    } catch (error) {
+      // Fallback if website is unavailable
+      return 'Центр прикладной кинезиологии DEVATA в Новосибирске предлагает программы обучения, восстановления здоровья и работы с телом.';
+    }
+  }
+
+  async generateArticle(event: EventDiscoveryResult, model: string, targetLength: number): Promise<ArticleGenerationResult> {
+    if (!this.apiKey) {
+      throw new Error('OpenRouter API key is required');
+    }
+
+    // Fetch latest DEVATA info to make mentions contextual
+    const devataInfo = await this.fetchDevataInfo();
+
+    const prompt = `
+Напиши статью о событии в Новосибирске на основе следующей информации:
+
+Название: ${event.title}
+Описание: ${event.description}
+Категория: ${event.category}
+Место: ${event.location || 'Новосибирск'}
+Дата: ${event.date || 'скоро'}
+Источник: ${event.source}
+
+Требования к статье:
+- Объем: примерно ${targetLength} слов
+- Стиль: информативный, дружелюбный
+- Структура: заголовок, вступление, основная часть с подзаголовками, заключение
+- Добавить практическую информацию (время, место, контакты если есть)
+- Использовать релевантные теги для Новосибирска
+- Создать привлекательное описание для SEO
+
+КРИТИЧЕСКИ ВАЖНО! ОБЯЗАТЕЛЬНОЕ ТРЕБОВАНИЕ:
+В тексте статьи ОБЯЗАТЕЛЬНО должно быть нативное упоминание Центра DEVATA с активными HTML ссылками на телеграм-каналы основателей.
+
+Информация о Центре DEVATA для контекстуального упоминания:
+${devataInfo}
+
+Основатели:
+- Антон Гефт - телеграм-канал "Ассистент Долголетия" (https://t.me/MrGeft) - советы по здоровью и долголетию
+- Ольга Гефт - телеграм-канал "Между нами...❤️" (https://t.me/mezdunami_stolga) - полезные материалы
+
+Включи упоминание Центра DEVATA в текст статьи ЕСТЕСТВЕННЫМ образом, используя актуальную информацию выше. Упоминание должно быть релевантным теме статьи и содержать обе ссылки на Telegram-каналы.
+
+Примеры естественного включения:
+- Для событий о здоровье/спорте: упомяни программы оздоровления и каналы с советами
+- Для культурных событий: упомяни духовное развитие и осознанность
+- Для деловых/образовательных событий: упомяни обучающие программы центра
+
+Этот блок ДОЛЖЕН быть включен в HTML контент статьи с активными ссылками!
+
+Верни ответ в JSON формате:
+{
+  "title": "Заголовок статьи",
+  "excerpt": "Краткое описание (1-2 предложения)",
+  "content": "Полный текст статьи в HTML",
+  "tags": ["тег1", "тег2", "тег3"],
+  "seoMetaTitle": "SEO заголовок",
+  "seoMetaDescription": "SEO описание",
+  "readTime": 5,
+  "faq": [
+    {"question": "Вопрос 1?", "answer": "Ответ 1"},
+    {"question": "Вопрос 2?", "answer": "Ответ 2"},
+    {"question": "Вопрос 3?", "answer": "Ответ 3"}
+  ]
+}
+`;
+
+    try {
+      const response = await fetch(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000',
+          'X-Title': 'Novosibirsk Events Blog',
+        },
+        body: JSON.stringify({
+          model: model,
+          messages: [
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          temperature: 0.7,
+          max_tokens: Math.floor(targetLength * 1.5),
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`OpenRouter API error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const content = data.choices[0]?.message?.content;
+      
+      if (!content) {
+        throw new Error('No content generated by AI');
+      }
+
+      let articleData;
+      try {
+        // Try to parse JSON response
+        articleData = JSON.parse(content);
+      } catch (e) {
+        // If not JSON, create structure from plain text
+        articleData = {
+          title: event.title,
+          excerpt: event.description.substring(0, 200) + '...',
+          content: `<p>${content.replace(/\n\n/g, '</p><p>')}</p>`,
+          tags: [event.category.toLowerCase(), 'новосибирск', 'события'],
+          seoMetaTitle: event.title + ' - События Новосибирска',
+          seoMetaDescription: event.description.substring(0, 150),
+          readTime: Math.ceil(targetLength / 200),
+        };
+      }
+
+      // Generate Schema.org markup (Article + FAQPage if FAQ exists)
+      const schemas: any[] = [
+        {
+          "@context": "https://schema.org",
+          "@type": "Article",
+          "headline": articleData.title,
+          "description": articleData.excerpt,
+          "author": {
+            "@type": "Organization",
+            "name": "События Новосибирска"
+          },
+          "publisher": {
+            "@type": "Organization",
+            "name": "События Новосибирска",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://example.com/logo.png"
+            }
+          },
+          "datePublished": new Date().toISOString(),
+          "dateModified": new Date().toISOString(),
+          "mainEntityOfPage": {
+            "@type": "WebPage",
+            "@id": "https://example.com"
+          }
+        }
+      ];
+
+      // Add FAQ schema if FAQ exists
+      if (articleData.faq && articleData.faq.length > 0) {
+        schemas.push({
+          "@context": "https://schema.org",
+          "@type": "FAQPage",
+          "mainEntity": articleData.faq.map((item: any) => ({
+            "@type": "Question",
+            "name": item.question,
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": item.answer
+            }
+          }))
+        });
+      }
+
+      const schemaMarkup = schemas.length === 1 ? schemas[0] : schemas;
+
+      return {
+        ...articleData,
+        category: event.category,
+        schemaMarkup,
+      };
+
+    } catch (error) {
+      console.error('AI generation error:', error);
+      throw new Error(`Failed to generate article: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+
+  async discoverEvents(sources: string[], query: string = "события мероприятия Новосибирск"): Promise<EventDiscoveryResult[]> {
+    if (!this.apiKey) {
+      throw new Error('OpenRouter API key is required');
+    }
+
+    const prompt = `
+Найди и проанализируй актуальные события и мероприятия в Новосибирске. 
+Ищи информацию о:
+- Культурных мероприятиях (концерты, выставки, театр)
+- Спортивных событиях
+- Деловых мероприятиях и конференциях
+- Образовательных событиях
+- Технологических встречах
+- Городских праздниках
+
+Верни список в JSON формате:
+[
+  {
+    "title": "Название события",
+    "description": "Подробное описание",
+    "category": "Культура|Спорт|Бизнес|Образование|Технологии|Праздники",
+    "location": "Место проведения",
+    "date": "Дата или период",
+    "source": "Источник информации",
+    "relevanceScore": 0.95
+  }
+]
+
+Фокусируйся на событиях, которые:
+- Происходят в ближайшее время
+- Интересны широкой аудитории
+- Имеют подтвержденную информацию
+- Релевантны для жителей Новосибирска
+`;
+
+    try {
+      const response = await fetch(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${this.apiKey}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': process.env.REPLIT_DOMAINS?.split(',')[0] || 'http://localhost:5000',
+          'X-Title': 'Novosibirsk Events Blog',
+        },
+        body: JSON.stringify({
+          model: 'anthropic/claude-3.5-sonnet',
+          messages: [
+            {
+              role: 'user',
+              content: prompt
+            }
+          ],
+          temperature: 0.3,
+          max_tokens: 2000,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`OpenRouter API error: ${response.status} ${response.statusText}`);
+      }
+
+      const data = await response.json();
+      const content = data.choices[0]?.message?.content;
+      
+      if (!content) {
+        throw new Error('No events discovered by AI');
+      }
+
+      try {
+        const events = JSON.parse(content);
+        return Array.isArray(events) ? events : [];
+      } catch (e) {
+        console.error('Failed to parse AI response:', e);
+        return [];
+      }
+
+    } catch (error) {
+      console.error('Event discovery error:', error);
+      throw new Error(`Failed to discover events: ${error instanceof Error ? error.message : 'Unknown error'}`);
+    }
+  }
+}
