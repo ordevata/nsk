@@ -20,6 +20,7 @@ export default function AdminAds() {
     mutationFn: async (id: string) => {
       const response = await fetch(`/api/ad-blocks/${id}`, {
         method: 'DELETE',
+        credentials: 'include',
       });
       if (!response.ok) throw new Error('Failed to delete ad block');
     },
@@ -44,6 +45,7 @@ export default function AdminAds() {
       const response = await fetch(`/api/ad-blocks/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify({ isActive: !isActive }),
       });
       if (!response.ok) throw new Error('Failed to toggle ad block');

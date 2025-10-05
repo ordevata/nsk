@@ -43,6 +43,7 @@ export default function AdminArticles() {
     mutationFn: async (id: string) => {
       const response = await fetch(`/api/articles/${id}`, {
         method: 'DELETE',
+        credentials: 'include',
       });
       if (!response.ok) throw new Error('Failed to delete article');
     },

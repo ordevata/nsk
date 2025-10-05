@@ -53,6 +53,7 @@ export default function AdminLayout() {
     mutationFn: async () => {
       const response = await fetch('/api/auth/logout', {
         method: 'POST',
+        credentials: 'include',
       });
       return response.json();
     },

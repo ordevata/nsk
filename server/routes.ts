@@ -18,8 +18,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const seoService = new SEOService();
   const linkingService = new InternalLinkingService(storage);
 
+  // Ensure secure cookies work correctly behind reverse proxies (e.g. Replit)
+  // Otherwise express-session will not set the cookie when `cookie.secure` is true
+  const trustProxyConfig = process.env.TRUST_PROXY;
+  if (trustProxyConfig) {
+    if (trustProxyConfig === "true") {
+      app.set("trust proxy", true);
+    } else if (trustProxyConfig === "false") {
+      app.set("trust proxy", false);
+    } else if (!Number.isNaN(Number.parseInt(trustProxyConfig, 10))) {
+      app.set("trust proxy", Number.parseInt(trustProxyConfig, 10));
+    } else {
+      app.set("trust proxy", trustProxyConfig);
+    }
+  } else {
+    app.set("trust proxy", true);
+  }
+
   // Session middleware
   app.use(session({
+    proxy: true,
     secret: process.env.SESSION_SECRET || 'devata-center-secret-key-2025',
     resave: false,
     saveUninitialized: false,

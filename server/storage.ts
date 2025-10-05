@@ -89,13 +89,27 @@ export class MemStorage implements IStorage {
     const id = randomUUID();
     const now = new Date();
     const article: Article = {
-      ...insertArticle,
       id,
-      status: insertArticle.status || 'published',
-      tags: (insertArticle.tags || []) as string[],
-      views: 0,
-      likes: 0,
-      publishedAt: insertArticle.status === 'published' ? now : null,
+      title: insertArticle.title,
+      slug: insertArticle.slug,
+      excerpt: insertArticle.excerpt,
+      content: insertArticle.content,
+      category: insertArticle.category,
+      imageUrl: insertArticle.imageUrl ?? null,
+      imageAlt: insertArticle.imageAlt ?? null,
+      tags: (insertArticle.tags ?? []) as Article["tags"],
+      status: insertArticle.status ?? 'published',
+      views: insertArticle.views ?? 0,
+      likes: insertArticle.likes ?? 0,
+      publishedAt: (insertArticle.status ?? 'published') === 'published' ? now : null,
+      scheduledFor: insertArticle.scheduledFor ?? null,
+      generatedBy: insertArticle.generatedBy ?? 'ai',
+      eventSource: insertArticle.eventSource ?? null,
+      seoMetaTitle: insertArticle.seoMetaTitle ?? null,
+      seoMetaDescription: insertArticle.seoMetaDescription ?? null,
+      schemaMarkup: (insertArticle.schemaMarkup ?? null) as Article["schemaMarkup"],
+      faq: (insertArticle.faq ?? null) as Article["faq"],
+      readTime: insertArticle.readTime ?? 5,
       createdAt: now,
       updatedAt: now,
     };
@@ -104,7 +118,7 @@ export class MemStorage implements IStorage {
     
     // Update stats
     if (article.status === 'published') {
-      this.seoStats.totalArticles += 1;
+      this.seoStats.totalArticles = (this.seoStats.totalArticles ?? 0) + 1;
     }
     
     return article;
@@ -161,7 +175,7 @@ export class MemStorage implements IStorage {
   async deleteArticle(id: string): Promise<void> {
     const article = this.articles.get(id);
     if (article && article.status === 'published') {
-      this.seoStats.totalArticles -= 1;
+      this.seoStats.totalArticles = Math.max(0, (this.seoStats.totalArticles ?? 0) - 1);
     }
     this.articles.delete(id);
   }
