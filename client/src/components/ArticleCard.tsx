@@ -8,6 +8,14 @@ interface ArticleCardProps {
   article: Article;
 }
 
+function toDate(value: Article["publishedAt"] | Article["createdAt"]) {
+  if (!value) {
+    return null;
+  }
+
+  return value instanceof Date ? value : new Date(value);
+}
+
 export default function ArticleCard({ article }: ArticleCardProps) {
   const categoryColors: { [key: string]: string } = {
     'Культура': 'bg-primary/10 text-primary',
@@ -15,6 +23,12 @@ export default function ArticleCard({ article }: ArticleCardProps) {
     'Спорт': 'bg-destructive/10 text-destructive',
     'Бизнес': 'bg-accent/10 text-accent',
   };
+
+  const publishedDate = toDate(article.publishedAt) ?? toDate(article.createdAt);
+  const relativePublishedDate = publishedDate
+    ? formatDistanceToNow(publishedDate, { addSuffix: true, locale: ru })
+    : '';
+  const views = (article.views ?? 0).toLocaleString();
 
   return (
     <article className="bg-card rounded-lg smooth-shadow-lg overflow-hidden hover:shadow-xl transition-shadow">
@@ -30,11 +44,8 @@ export default function ArticleCard({ article }: ArticleCardProps) {
       <div className="p-6">
         <div className="flex items-center text-sm text-muted-foreground mb-3">
           <Calendar className="h-4 w-4 mr-1" />
-          <time dateTime={article.publishedAt || article.createdAt || ''}>
-            {article.publishedAt && typeof article.publishedAt === 'string' ? 
-              formatDistanceToNow(new Date(article.publishedAt), { addSuffix: true, locale: ru }) :
-              (article.createdAt && typeof article.createdAt === 'string' ? formatDistanceToNow(new Date(article.createdAt), { addSuffix: true, locale: ru }) : '')
-            }
+          <time dateTime={publishedDate?.toISOString()}>
+            {relativePublishedDate}
           </time>
           <span className="mx-2">•</span>
           <span className={`px-2 py-1 rounded text-xs font-medium ${categoryColors[article.category] || 'bg-muted text-muted-foreground'}`}>
@@ -61,7 +72,7 @@ export default function ArticleCard({ article }: ArticleCardProps) {
           </Link>
           <div className="flex items-center text-muted-foreground text-sm">
             <Eye className="h-4 w-4 mr-1" />
-            <span>{article.views.toLocaleString()}</span>
+            <span>{views}</span>
           </div>
         </div>
       </div>

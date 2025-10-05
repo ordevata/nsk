@@ -29,6 +29,7 @@ export default function AdminDashboard() {
     mutationFn: async () => {
       const response = await fetch('/api/generate-article', {
         method: 'POST',
+        credentials: 'include',
       });
       if (!response.ok) {
         const error = await response.json();
