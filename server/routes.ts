@@ -7,6 +7,8 @@ import { InternalLinkingService } from "./services/internalLinking.js";
 import { insertArticleSchema, insertAdBlockSchema, insertSettingsSchema } from "@shared/schema.js";
 import bcrypt from "bcryptjs";
 import session from "express-session";
+import connectPgSimple from "connect-pg-simple";
+import { Pool } from "@neondatabase/serverless";
 
 declare module 'express-session' {
   interface SessionData {
@@ -18,8 +20,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const seoService = new SEOService();
   const linkingService = new InternalLinkingService(storage);
 
-  // Session middleware
+  const PgSession = connectPgSimple(session);
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+
+  // Session middleware with PostgreSQL store
   app.use(session({
+    store: new PgSession({
+      pool: pool as any,
+      createTableIfMissing: true,
+    }),
     secret: process.env.SESSION_SECRET || 'devata-center-secret-key-2025',
     resave: false,
     saveUninitialized: false,
@@ -27,6 +36,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       secure: process.env.NODE_ENV === 'production',
       httpOnly: true,
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
+      sameSite: 'lax',
     }
   }));
 
@@ -242,7 +252,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Settings API
-  app.get("/api/settings", async (req, res) => {
+  app.get("/api/settings", requireAuth, async (req, res) => {
+    try {
+      const settings = await storage.getSettings();
+      res.json(settings);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to fetch settings" });
+    }
+  });
+
+  app.get("/api/settings/public", async (req, res) => {
     try {
       const settings = await storage.getSettings();
       // Remove sensitive data
